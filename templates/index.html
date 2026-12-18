@@ -1,0 +1,334 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AEVIA — Health Intelligence</title>
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+
+<body>
+<div class="app">
+
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-name">AEVIA<span>.</span></div>
+            <div class="brand-caption">HEALTH INTELLIGENCE</div>
+        </div>
+
+        <button class="new-chat" id="newChat">
+            <span class="plus-symbol">+</span>
+            New conversation
+        </button>
+
+        <div class="sidebar-heading">YOUR SPACE</div>
+        <div class="sidebar-item active">
+            <span class="side-icon">◷</span>
+            Recent conversation
+        </div>
+
+        <div class="sidebar-bottom">
+            <div class="profile">
+                <div class="profile-avatar">A</div>
+                <div>
+                    <div class="profile-name">AEVIA</div>
+                    <div class="profile-caption">Personal health assistant</div>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <main class="main">
+        <header class="topbar">
+            <div>
+                <div class="topbar-title">AEVIA Assistant</div>
+                <div class="topbar-subtitle">Your health conversation</div>
+            </div>
+            <div class="status">
+                <span class="status-dot"></span>
+                Online
+            </div>
+        </header>
+
+        <section class="workspace">
+
+            <div class="welcome" id="welcome">
+                <div class="welcome-label">
+                    <span class="label-line"></span>
+                    INTELLIGENCE FOR BETTER HEALTH
+                </div>
+
+                <h1 class="hero-title">AEVIA<span>.</span></h1>
+
+                <p class="hero-subtitle">
+                    A clearer way to understand your health.
+                </p>
+
+                <p class="welcome-description">
+                    Ask questions, explore medical topics, and get clear,
+                    helpful explanations to support your health decisions.
+                </p>
+
+                <div class="suggestions">
+                    <button class="suggestion" data-prompt="What is heart disease?">
+                        <span class="suggestion-icon">01</span>
+                        <span>
+                            <strong>Understand conditions</strong>
+                            <small>Learn about health conditions</small>
+                        </span>
+                        <span class="suggestion-arrow">↗</span>
+                    </button>
+
+                    <button class="suggestion" data-prompt="What are common causes of headaches?">
+                        <span class="suggestion-icon">02</span>
+                        <span>
+                            <strong>Explore symptoms</strong>
+                            <small>Understand common symptoms</small>
+                        </span>
+                        <span class="suggestion-arrow">↗</span>
+                    </button>
+
+                    <button class="suggestion" data-prompt="What are some simple ways to improve daily wellness?">
+                        <span class="suggestion-icon">03</span>
+                        <span>
+                            <strong>Everyday wellness</strong>
+                            <small>Build healthier daily habits</small>
+                        </span>
+                        <span class="suggestion-arrow">↗</span>
+                    </button>
+
+                    <button class="suggestion" data-prompt="Explain blood pressure in simple words.">
+                        <span class="suggestion-icon">04</span>
+                        <span>
+                            <strong>Medical knowledge</strong>
+                            <small>Get clear medical explanations</small>
+                        </span>
+                        <span class="suggestion-arrow">↗</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="chat-area" id="chatArea"></div>
+
+            <div class="composer-section">
+                <div class="selected-file" id="selectedFile"></div>
+
+                <form class="composer" id="chatForm">
+                    <div class="attach-wrapper">
+                        <button type="button" class="attach-button"
+                                id="attachButton" aria-label="Attach a file">+</button>
+
+                        <div class="attach-menu" id="attachMenu">
+                            <label class="attach-option" for="imageUpload">
+                                <span class="file-type image-type">IMG</span>
+                                <span>
+                                    <strong>Upload image</strong>
+                                    <small>JPG, PNG, WEBP</small>
+                                </span>
+                            </label>
+
+                            <label class="attach-option" for="pdfUpload">
+                                <span class="file-type pdf-type">PDF</span>
+                                <span>
+                                    <strong>Upload PDF</strong>
+                                    <small>PDF files</small>
+                                </span>
+                            </label>
+
+                            <label class="attach-option" for="docUpload">
+                                <span class="file-type doc-type">DOC</span>
+                                <span>
+                                    <strong>Upload document</strong>
+                                    <small>DOC, DOCX, TXT</small>
+                                </span>
+                            </label>
+                        </div>
+
+                        <input type="file" id="imageUpload" accept="image/*" hidden>
+                        <input type="file" id="pdfUpload" accept=".pdf" hidden>
+                        <input type="file" id="docUpload"
+                               accept=".doc,.docx,.txt,.rtf,.csv,.xlsx,.xls" hidden>
+                    </div>
+
+                    <textarea
+                        id="messageInput"
+                        rows="1"
+                        placeholder="Ask AEVIA anything..."
+                        required
+                    ></textarea>
+
+                    <button class="send-button" id="sendButton"
+                            type="submit" aria-label="Send message">
+                        <span>↗</span>
+                    </button>
+                </form>
+
+                <div class="composer-footer">
+                    <span>AEVIA can make mistakes. Verify important medical information.</span>
+                    <span>Powered by AI</span>
+                </div>
+            </div>
+
+        </section>
+    </main>
+</div>
+
+<script>
+const form = document.getElementById("chatForm");
+const input = document.getElementById("messageInput");
+const chatArea = document.getElementById("chatArea");
+const welcome = document.getElementById("welcome");
+const sendButton = document.getElementById("sendButton");
+
+const attachButton = document.getElementById("attachButton");
+const attachMenu = document.getElementById("attachMenu");
+const selectedFile = document.getElementById("selectedFile");
+
+let conversationId = null;
+let selectedFiles = [];
+
+function addMessage(text, type) {
+    const message = document.createElement("div");
+    message.className = `message ${type}`;
+
+    const label = document.createElement("div");
+    label.className = "message-label";
+    label.textContent = type === "user" ? "YOU" : "AEVIA";
+
+    const content = document.createElement("div");
+    content.className = "message-content";
+    content.textContent = text;
+
+    message.append(label, content);
+    chatArea.appendChild(message);
+    chatArea.scrollTop = chatArea.scrollHeight;
+}
+
+async function sendMessage(text) {
+    text = text.trim();
+
+    if (!text) return;
+
+    welcome.style.display = "none";
+    chatArea.style.display = "flex";
+
+    addMessage(text, "user");
+
+    input.value = "";
+    input.style.height = "auto";
+
+    sendButton.disabled = true;
+
+    const typing = document.createElement("div");
+    typing.className = "typing";
+    typing.textContent = "AEVIA is thinking...";
+    chatArea.appendChild(typing);
+
+    try {
+        const response = await fetch("/chat", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                question: text,
+                conversation_id: conversationId
+            })
+        });
+
+        const data = await response.json();
+        typing.remove();
+
+        if (!response.ok) {
+            throw new Error(data.error || "Unable to get a response.");
+        }
+
+        if (data.conversation_id) {
+            conversationId = data.conversation_id;
+        }
+
+        addMessage(
+            data.answer || data.response || "I couldn't generate a response.",
+            "assistant"
+        );
+
+    } catch (error) {
+        typing.remove();
+        addMessage("Something went wrong: " + error.message, "assistant");
+    } finally {
+        sendButton.disabled = false;
+        input.focus();
+    }
+}
+
+form.addEventListener("submit", function(event) {
+    event.preventDefault();
+    sendMessage(input.value);
+});
+
+document.querySelectorAll(".suggestion").forEach(button => {
+    button.addEventListener("click", () => {
+        sendMessage(button.dataset.prompt);
+    });
+});
+
+document.getElementById("newChat").addEventListener("click", () => {
+    conversationId = null;
+    chatArea.innerHTML = "";
+    chatArea.style.display = "none";
+    welcome.style.display = "flex";
+    input.value = "";
+    selectedFiles = [];
+    selectedFile.textContent = "";
+    selectedFile.classList.remove("show");
+    input.focus();
+});
+
+input.addEventListener("input", () => {
+    input.style.height = "auto";
+    input.style.height = Math.min(input.scrollHeight, 130) + "px";
+});
+
+input.addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        form.requestSubmit();
+    }
+});
+
+attachButton.addEventListener("click", event => {
+    event.stopPropagation();
+    attachMenu.classList.toggle("show");
+});
+
+document.addEventListener("click", event => {
+    if (!event.target.closest(".attach-wrapper")) {
+        attachMenu.classList.remove("show");
+    }
+});
+
+["imageUpload", "pdfUpload", "docUpload"].forEach(id => {
+    document.getElementById(id).addEventListener("change", function() {
+        const file = this.files[0];
+
+        if (!file) return;
+
+        selectedFiles.push(file);
+
+        selectedFile.textContent =
+            selectedFiles.map(file => file.name).join("  ·  ");
+
+        selectedFile.classList.add("show");
+        attachMenu.classList.remove("show");
+
+        this.value = "";
+    });
+});
+</script>
+</body>
+</html>

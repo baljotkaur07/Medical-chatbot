@@ -1,65 +1,133 @@
-# Medical-chatbot
-Clone the repository
+# AEVIA Health – AI-Powered Medical Chatbot
+
+AEVIA Health is an AI-powered medical chatbot that helps users understand medical information through natural conversations. It uses Retrieval-Augmented Generation (RAG) to retrieve relevant information from a medical knowledge base and generate context-aware responses.
+
+## Features
+
+- AI-powered medical question answering
+- Retrieval-Augmented Generation (RAG)
+- Medical knowledge retrieval using Pinecone
+- Context-aware conversations
+- Local LLM integration using Ollama
+- Chat history management using SQLite
+- Interactive chatbot interface
+
+## Technology Stack
+
+- **Frontend:** HTML, CSS
+- **Backend:** Python, Flask
+- **LLM:** Ollama (Qwen 2.5 3B)
+- **Embeddings:** Hugging Face Sentence Transformers
+- **Vector Database:** Pinecone
+- **Framework:** LangChain
+- **Database:** SQLite
+- **Deployment:** AWS EC2 (Ubuntu)
+
+## Requirements
+
+### Software Requirements
+- Python 3.11
+- Flask
+- LangChain
+- Pinecone
+- Hugging Face Sentence Transformers
+- Ollama
+- SQLite
+- Git
+
+### Cloud Requirements
+- AWS account
+- AWS EC2 instance (Ubuntu)
+- Minimum 8 GB RAM (16 GB recommended)
+- SSH access
+
+### API Configuration
+- Pinecone API Key
+- Pinecone Index Name
+- Flask Secret Key
+- Ollama model: `qwen2.5:3b`
+
+## Installation
+
+**1. Clone the repository**
 
 ```bash
-Project repo: "https://github.com/baljotkaur07/Medical-chatbot.git"
+git clone https://github.com/baljotkaur07/Medical-chatbot.git
 
-### STEP 01- Create a conda environment after opening the repository
-
-```bash
-conda create -n medical-chatbot python=3.11.18 -y
+cd Medical-chatbot
 ```
 
+**2. Create and activate the Conda environment**
+
 ```bash
+conda create -n medical-chatbot python=3.11 -y
+
 conda activate medical-chatbot
 ```
 
-### STEP 02- install the requirements
+**3. Install dependencies**
+
 ```bash
 pip install -r requirements.txt
 ```
 
+**4. Install Ollama and download the model**
 
-### Create a `.env` file in the root directory and add your Pinecone credentials as follows:
-
-```ini
-PINECONE_API_KEY = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-PINECONE_API_ENV = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-```
-
-
-### Download the quantize model from the link provided in model folder & keep the model in the model directory:
-
-```ini
-## Download the Llama 2 Model:
-
-llama-2-7b-chat.ggmlv3.q4_0.bin
-
-
-## From the following link:
-https://huggingface.co/TheBloke/Llama-2-7B-Chat-GGML/tree/main
-```
+Download Ollama: https://ollama.com/download
 
 ```bash
-# run the following command
-python store_index.py
+ollama pull qwen2.5:3b
 ```
 
+**5. Configure environment variables**
+
+Create a `.env` file:
+
+```env
+PINECONE_API_KEY=your_api_key
+PINECONE_INDEX_NAME=medical-bot
+FLASK_SECRET_KEY=your_secret_key
+OLLAMA_MODEL=qwen2.5:3b
+```
+
+**6. Run the application**
+
 ```bash
-# Finally run the following command
 python app.py
 ```
 
-Now,
-```bash
-open up localhost:
+Open in your browser:
+
+```text
+http://127.0.0.1:5000
 ```
 
+## AWS Deployment
 
-### Techstack Used:
+AEVIA Health is designed to be deployed on an AWS EC2 Ubuntu instance.
 
-- Python
-- LangChain
-- Flask
-- Meta Llama2
-- Pinecone
+Deployment tools:
+- AWS EC2
+- Ubuntu Server
+- Gunicorn
+- Nginx
+- Ollama
+
+The Flask application and Ollama model run on EC2, while Pinecone provides the hosted vector database.
+
+## Important Notes
+
+- Keep API keys and `.env` credentials private.
+- An existing Pinecone index populated with the required embeddings is needed.
+- Ensure sufficient EC2 RAM for running Ollama.
+- Use persistent storage for SQLite chat history.
+- AWS hosting may incur charges.
+
+## Author
+
+**Baljot Kaur**
+
+B.Tech Computer Science and Engineering
+
+GitHub repo: "https://github.com/baljotkaur07/Medical-chatbot.git"
+
