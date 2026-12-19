@@ -3,7 +3,8 @@ from flask import Flask, render_template, request, jsonify, session
 from src.helper import embedding
 
 from langchain_pinecone import PineconeVectorStore
-from langchain_ollama import ChatOllama
+from langchain_google_genai import ChatGoogleGenerativeAI
+
 from langchain.chains import create_retrieval_chain
 from langchain.chains.combine_documents import create_stuff_documents_chain
 
@@ -15,15 +16,24 @@ from langchain_core.prompts import (
 from langchain_core.messages import HumanMessage, AIMessage
 
 from dotenv import load_dotenv
+
 import os
 import sqlite3
 import uuid
 import logging
 from datetime import datetime
 
+
+# ==========================================
+# LOAD ENVIRONMENT VARIABLES
+# ==========================================
+
 load_dotenv()
 
-# ---------------- APP CONFIGURATION ----------------
+
+# ==========================================
+# APP CONFIGURATION
+# ==========================================
 
 app = Flask(__name__)
 
@@ -34,35 +44,60 @@ app.secret_key = os.getenv(
 
 app.config["JSON_SORT_KEYS"] = False
 
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(levelname)s - %(message)s"
+)
+
+
+# ==========================================
+# API CONFIGURATION
+# ==========================================
+
+GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
+
+GEMINI_MODEL = os.getenv(
+    "GEMINI_MODEL",
+    "gemini-3.5-flash-lite"
+)
+
+
+# ==========================================
+# PINECONE CONFIGURATION
+# ==========================================
 
 PINECONE_API_KEY = os.getenv("PINECONE_API_KEY")
 
 INDEX_NAME = os.getenv(
     "PINECONE_INDEX_NAME",
-    "medical-chatbot"
+    "medical-bot"
 )
 
-OLLAMA_MODEL = os.getenv(
-    "OLLAMA_MODEL",
-    "qwen2.5:3b"
-)
+
+# ==========================================
+# DATABASE CONFIGURATION
+# ==========================================
 
 DATABASE = os.path.join(
     app.root_path,
     "chat_history.db"
 )
 
+
 qa_chain = None
 initialization_error = None
 
 
-# ---------------- DATABASE ----------------
+# ==========================================
+# DATABASE FUNCTIONS
+# ==========================================
 
 def get_db():
 
     connection = sqlite3.connect(DATABASE)
+
     connection.row_factory = sqlite3.Row
+
     connection.execute("PRAGMA foreign_keys = ON")
 
     return connection
@@ -99,6 +134,7 @@ def initialize_database():
 def create_conversation():
 
     conversation_id = str(uuid.uuid4())
+
     created_at = datetime.now().isoformat()
 
     with get_db() as db:
@@ -133,7 +169,7 @@ def save_message(conversation_id, role, content):
             (
                 conversation_id,
                 role,
-                content,
+                str(content),
                 created_at
             )
         )
@@ -156,7 +192,9 @@ def save_message(conversation_id, role, content):
             )
 
 
-# ---------------- CONVERSATION BUFFER MEMORY ----------------
+# ==========================================
+# CONVERSATION MEMORY
+# ==========================================
 
 def get_chat_history(conversation_id, limit=10):
 
@@ -173,7 +211,6 @@ def get_chat_history(conversation_id, limit=10):
             (conversation_id, limit)
         ).fetchall()
 
-    # Restore messages in chronological order
     rows = list(reversed(rows))
 
     history = []
@@ -195,7 +232,9 @@ def get_chat_history(conversation_id, limit=10):
     return history
 
 
-# ---------------- AEVIA INITIALIZATION ----------------
+# ==========================================
+# INITIALIZE AEVIA
+# ==========================================
 
 def initialize_chatbot():
 
@@ -205,18 +244,30 @@ def initialize_chatbot():
 
         logging.info("Initializing AEVIA...")
 
+        # Check API keys
+
+        if not GOOGLE_API_KEY:
+
+            raise ValueError(
+                "GOOGLE_API_KEY is missing in .env file."
+            )
+
         if not PINECONE_API_KEY:
 
             raise ValueError(
-                "PINECONE_API_KEY is missing in your .env file."
+                "PINECONE_API_KEY is missing in .env file."
             )
 
-        # Existing Hugging Face embeddings
+        # Load existing Hugging Face embeddings
+
         embeddings = embedding
 
         logging.info("Embeddings loaded successfully.")
 
         # Connect to existing Pinecone index
+
+        logging.info("Connecting to Pinecone index...")
+
         vector_store = PineconeVectorStore.from_existing_index(
             index_name=INDEX_NAME,
             embedding=embeddings
@@ -224,25 +275,33 @@ def initialize_chatbot():
 
         logging.info("Pinecone connected successfully.")
 
-        # Retrieve relevant medical information
+        # Create retriever
+
         retriever = vector_store.as_retriever(
             search_type="similarity",
             search_kwargs={"k": 3}
         )
 
-        # Local Ollama model
-        llm = ChatOllama(
-            model=OLLAMA_MODEL,
+        logging.info("Retriever created successfully.")
+
+        # Initialize Gemini
+
+        logging.info("Connecting to Gemini...")
+
+        llm = ChatGoogleGenerativeAI(
+            model=GEMINI_MODEL,
+            google_api_key=GOOGLE_API_KEY,
             temperature=0.3,
-            num_predict=500
+            max_output_tokens=500
         )
 
         logging.info(
-            "Ollama connected: %s",
-            OLLAMA_MODEL
+            "Gemini client initialized: %s",
+            GEMINI_MODEL
         )
 
-        # AEVIA system prompt
+        # System prompt
+
         system_prompt = """
 You are AEVIA, a medical knowledge assistant.
 
@@ -253,7 +312,7 @@ Use the provided medical context to answer questions.
 
 Instructions:
 
-1. Explain medical concepts in easy, understandable language.
+1. Explain medical concepts in easy language.
 2. Keep answers relevant to the user's question.
 3. Organize longer answers using short headings or bullet points.
 4. Use the provided medical context as your primary source.
@@ -270,13 +329,14 @@ Instructions:
 12. Do not claim to be a human doctor.
 13. Use conversation history to understand follow-up questions.
 14. When a user says "it", "they", "this" or "that",
-    use the previous conversation to understand the reference.
+    use previous conversation to understand the reference.
 
 Medical Context:
 {context}
 """
 
-        # Prompt with conversation memory
+        # Chat prompt with memory
+
         prompt = ChatPromptTemplate.from_messages([
 
             ("system", system_prompt),
@@ -289,13 +349,17 @@ Medical Context:
 
         ])
 
-        # Document chain
+        # Create document chain
+
         document_chain = create_stuff_documents_chain(
             llm,
             prompt
         )
 
-        # Retrieval chain
+        logging.info("Document chain created successfully.")
+
+        # Create RAG retrieval chain
+
         qa_chain = create_retrieval_chain(
             retriever,
             document_chain
@@ -304,13 +368,14 @@ Medical Context:
         initialization_error = None
 
         logging.info("AEVIA initialized successfully.")
-        logging.info("Model: %s", OLLAMA_MODEL)
+        logging.info("Model: %s", GEMINI_MODEL)
         logging.info("Index: %s", INDEX_NAME)
-        logging.info("Conversation buffer memory enabled.")
+        logging.info("Conversation memory enabled.")
 
     except Exception as error:
 
         qa_chain = None
+
         initialization_error = str(error)
 
         logging.exception(
@@ -318,12 +383,17 @@ Medical Context:
         )
 
 
-# Initialize database and chatbot
+# ==========================================
+# INITIALIZE DATABASE AND CHATBOT
+# ==========================================
+
 initialize_database()
 initialize_chatbot()
 
 
-# ---------------- HOME PAGE ----------------
+# ==========================================
+# HOME PAGE
+# ==========================================
 
 @app.route("/", methods=["GET"])
 def index():
@@ -331,7 +401,9 @@ def index():
     return render_template("index.html")
 
 
-# ---------------- NEW CHAT ----------------
+# ==========================================
+# NEW CHAT
+# ==========================================
 
 @app.route("/api/new-chat", methods=["POST"])
 def new_chat():
@@ -343,8 +415,11 @@ def new_chat():
         session["conversation_id"] = conversation_id
 
         return jsonify({
+
             "success": True,
+
             "conversation_id": conversation_id
+
         })
 
     except Exception:
@@ -352,17 +427,23 @@ def new_chat():
         logging.exception("New conversation error.")
 
         return jsonify({
+
             "success": False,
+
             "error": "Unable to create a new conversation."
+
         }), 500
 
 
-# ---------------- SEND MESSAGE ----------------
+# ==========================================
+# CHAT API
+# ==========================================
 
 @app.route("/chat", methods=["POST"])
 def chat():
 
     # Accept JSON or form data
+
     if request.is_json:
 
         data = request.get_json(silent=True) or {}
@@ -384,24 +465,38 @@ def chat():
 
         conversation_id = session.get("conversation_id")
 
+    # Validate question
+
     if not user_question:
 
         return jsonify({
+
             "success": False,
+
             "error": "Please enter a message."
+
         }), 400
+
+    # Check chatbot initialization
 
     if qa_chain is None:
 
         return jsonify({
+
             "success": False,
+
             "error": "AEVIA is currently unavailable.",
+
             "details": initialization_error
+
         }), 503
 
     try:
 
+        logging.info("New chat request received.")
+
         # Verify existing conversation
+
         if conversation_id:
 
             with get_db() as db:
@@ -416,31 +511,38 @@ def chat():
                 ).fetchone()
 
             if not existing:
+
                 conversation_id = None
 
-        # Create new conversation if required
+        # Create conversation if required
+
         if not conversation_id:
 
             conversation_id = create_conversation()
 
         session["conversation_id"] = conversation_id
 
-        # Retrieve previous messages BEFORE saving current question
+        # Get previous chat history
+
         chat_history = get_chat_history(
             conversation_id,
             limit=10
         )
 
-        # Save current user message
+        # Save user message
+
         save_message(
             conversation_id,
             "user",
             user_question
         )
 
-        logging.info("Processing user question.")
+        logging.info("User question: %s", user_question)
 
-        # Generate answer using Pinecone + Ollama + Memory
+        # Retrieve documents and generate answer
+
+        logging.info("Running Pinecone + Gemini RAG chain...")
+
         response = qa_chain.invoke({
 
             "input": user_question,
@@ -449,12 +551,22 @@ def chat():
 
         })
 
-        answer = response.get(
-            "answer",
-            "I'm unable to generate an answer right now."
-        )
+        # Extract answer
+
+        answer = response.get("answer")
+
+        if not answer:
+
+            raise ValueError(
+                "The RAG chain returned an empty answer."
+            )
+
+        if not isinstance(answer, str):
+
+            answer = str(answer)
 
         # Save assistant response
+
         save_message(
             conversation_id,
             "assistant",
@@ -477,20 +589,28 @@ def chat():
 
         })
 
-    except Exception:
+    except Exception as error:
 
-        logging.exception("Chat request failed.")
+        # Print complete error in terminal
+
+        logging.exception(
+            "Chat request failed."
+        )
+
+        # TEMPORARY LOCAL DEBUGGING RESPONSE
 
         return jsonify({
 
             "success": False,
 
-            "error": "Unable to generate a response. Please try again."
+            "error": str(error)
 
         }), 500
 
 
-# ---------------- GET ALL CONVERSATIONS ----------------
+# ==========================================
+# GET ALL CONVERSATIONS
+# ==========================================
 
 @app.route("/api/conversations", methods=["GET"])
 def get_conversations():
@@ -508,20 +628,29 @@ def get_conversations():
             ).fetchall()
 
         return jsonify([
+
             dict(item) for item in conversations
+
         ])
 
     except Exception:
 
-        logging.exception("Conversation history error.")
+        logging.exception(
+            "Conversation history error."
+        )
 
         return jsonify({
+
             "success": False,
+
             "error": "Unable to load conversations."
+
         }), 500
 
 
-# ---------------- GET OLD MESSAGES ----------------
+# ==========================================
+# GET OLD MESSAGES
+# ==========================================
 
 @app.route(
     "/api/conversations/<conversation_id>",
@@ -545,8 +674,11 @@ def get_conversation(conversation_id):
             if not conversation:
 
                 return jsonify({
+
                     "success": False,
+
                     "error": "Conversation not found."
+
                 }), 404
 
             messages = db.execute(
@@ -568,14 +700,18 @@ def get_conversation(conversation_id):
             "conversation": dict(conversation),
 
             "messages": [
+
                 dict(item) for item in messages
+
             ]
 
         })
 
     except Exception:
 
-        logging.exception("Loading conversation failed.")
+        logging.exception(
+            "Loading conversation failed."
+        )
 
         return jsonify({
 
@@ -586,7 +722,9 @@ def get_conversation(conversation_id):
         }), 500
 
 
-# ---------------- DELETE CONVERSATION ----------------
+# ==========================================
+# DELETE CONVERSATION
+# ==========================================
 
 @app.route(
     "/api/conversations/<conversation_id>",
@@ -638,7 +776,9 @@ def delete_conversation(conversation_id):
 
     except Exception:
 
-        logging.exception("Deleting conversation failed.")
+        logging.exception(
+            "Deleting conversation failed."
+        )
 
         return jsonify({
 
@@ -649,7 +789,9 @@ def delete_conversation(conversation_id):
         }), 500
 
 
-# ---------------- HEALTH CHECK ----------------
+# ==========================================
+# HEALTH CHECK
+# ==========================================
 
 @app.route("/health", methods=["GET"])
 def health():
@@ -664,7 +806,7 @@ def health():
 
         "assistant": "AEVIA",
 
-        "model": OLLAMA_MODEL,
+        "model": GEMINI_MODEL,
 
         "index": INDEX_NAME,
 
@@ -673,12 +815,20 @@ def health():
     })
 
 
-# ---------------- RUN APPLICATION ----------------
+# ==========================================
+# RUN APPLICATION
+# ==========================================
 
 if __name__ == "__main__":
 
     app.run(
+
         debug=True,
+
+        use_reloader=False,
+
         host="127.0.0.1",
+
         port=5000
+
     )
