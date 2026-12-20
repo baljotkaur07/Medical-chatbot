@@ -103,19 +103,106 @@ button {
     margin: 35px 9px 13px;
 }
 
-.sidebar-item {
-    color: #c2cbd0;
-    padding: 12px 11px;
-    font-size: 12px;
-    border-radius: 7px;
-    background: #20272c;
+/* HISTORY */
+
+#conversationList {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 55vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 3px 5px 3px 0;
 }
 
-.side-icon {
-    color: var(--accent);
-    margin-right: 9px;
-    font-size: 15px;
+#conversationList .sidebar-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    min-height: 42px;
+    height: auto;
+    flex-shrink: 0;
+    padding: 9px 10px;
+    background: #20272c;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    color: #c2cbd0;
+    font-size: 12px;
+    line-height: 1.4;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s;
 }
+
+#conversationList .sidebar-item:hover {
+    background: var(--surface-hover);
+}
+
+#conversationList .sidebar-item.active {
+    background: var(--surface-hover);
+    border-color: var(--border);
+}
+
+#conversationList .side-icon {
+    flex-shrink: 0;
+    margin-right: 0;
+}
+
+#conversationList .history-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+#conversationList .history-delete {
+    flex-shrink: 0;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: transparent;
+    color: #c58e8e;
+    font-size: 10px;
+    font-weight: 600;
+    padding: 5px 8px;
+    cursor: pointer;
+    opacity: 0;
+    visibility: hidden;
+    transition: 0.2s;
+}
+
+#conversationList .sidebar-item:hover .history-delete {
+    opacity: 1;
+    visibility: visible;
+}
+
+#conversationList .history-delete:hover {
+    background: #38282a;
+    border-color: #805252;
+    color: #f0aaaa;
+}
+
+.history-empty {
+    color: var(--muted);
+    font-size: 11px;
+    padding: 10px;
+}
+
+#conversationList::-webkit-scrollbar {
+    width: 5px;
+}
+
+#conversationList::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+#conversationList::-webkit-scrollbar-thumb {
+    background: #46535b;
+    border-radius: 10px;
+}
+
+/* PROFILE */
 
 .sidebar-bottom {
     margin-top: auto;
@@ -152,7 +239,7 @@ button {
     margin-top: 3px;
 }
 
-/* MAIN AREA */
+/* MAIN */
 
 .main {
     flex: 1;
@@ -321,7 +408,7 @@ button {
     margin-left: auto;
 }
 
-/* CHAT MESSAGES */
+/* CHAT AREA */
 
 .chat-area {
     display: none;
@@ -440,7 +527,6 @@ button {
     color: var(--accent);
     border-radius: 9px;
     font-size: 23px;
-    font-weight: 400;
     display: grid;
     place-items: center;
     transition: 0.2s;
@@ -653,6 +739,11 @@ button {
 
     .message {
         max-width: 95%;
+    }
+
+    #conversationList .history-delete {
+        opacity: 1;
+        visibility: visible;
     }
 }
 

@@ -39,7 +39,7 @@ app = Flask(__name__)
 
 app.secret_key = os.getenv(
     "FLASK_SECRET_KEY",
-    "aevia-local-secret-key"
+    "medimind-local-secret-key"
 )
 
 app.config["JSON_SORT_KEYS"] = False
@@ -70,7 +70,7 @@ PINECONE_API_KEY = os.getenv("PINECONE_API_KEY")
 
 INDEX_NAME = os.getenv(
     "PINECONE_INDEX_NAME",
-    "medical-bot"
+    "medical-bot-minilm"
 )
 
 
@@ -128,7 +128,7 @@ def initialize_database():
             )
         """)
 
-    logging.info("AEVIA database initialized.")
+    logging.info("MediMind AI database initialized.")
 
 
 def create_conversation():
@@ -233,7 +233,7 @@ def get_chat_history(conversation_id, limit=10):
 
 
 # ==========================================
-# INITIALIZE AEVIA
+# INITIALIZE MEDIMIND AI
 # ==========================================
 
 def initialize_chatbot():
@@ -242,7 +242,7 @@ def initialize_chatbot():
 
     try:
 
-        logging.info("Initializing AEVIA...")
+        logging.info("Initializing MediMind AI...")
 
         # Check API keys
 
@@ -258,15 +258,20 @@ def initialize_chatbot():
                 "PINECONE_API_KEY is missing in .env file."
             )
 
-        # Load existing Hugging Face embeddings
+        # Load MiniLM embeddings
 
         embeddings = embedding
 
-        logging.info("Embeddings loaded successfully.")
+        logging.info(
+            "MiniLM embeddings loaded successfully."
+        )
 
         # Connect to existing Pinecone index
 
-        logging.info("Connecting to Pinecone index...")
+        logging.info(
+            "Connecting to Pinecone index: %s",
+            INDEX_NAME
+        )
 
         vector_store = PineconeVectorStore.from_existing_index(
             index_name=INDEX_NAME,
@@ -303,7 +308,7 @@ def initialize_chatbot():
         # System prompt
 
         system_prompt = """
-You are AEVIA, a medical knowledge assistant.
+You are MediMind AI, a medical knowledge assistant.
 
 Your purpose is to help users understand medical
 information in a clear, simple and responsible way.
@@ -356,7 +361,9 @@ Medical Context:
             prompt
         )
 
-        logging.info("Document chain created successfully.")
+        logging.info(
+            "Document chain created successfully."
+        )
 
         # Create RAG retrieval chain
 
@@ -367,9 +374,10 @@ Medical Context:
 
         initialization_error = None
 
-        logging.info("AEVIA initialized successfully.")
+        logging.info("MediMind AI initialized successfully.")
         logging.info("Model: %s", GEMINI_MODEL)
         logging.info("Index: %s", INDEX_NAME)
+        logging.info("MiniLM embeddings enabled.")
         logging.info("Conversation memory enabled.")
 
     except Exception as error:
@@ -379,7 +387,7 @@ Medical Context:
         initialization_error = str(error)
 
         logging.exception(
-            "AEVIA initialization failed."
+            "MediMind AI initialization failed."
         )
 
 
@@ -485,7 +493,7 @@ def chat():
 
             "success": False,
 
-            "error": "AEVIA is currently unavailable.",
+            "error": "MediMind AI is currently unavailable.",
 
             "details": initialization_error
 
@@ -537,11 +545,13 @@ def chat():
             user_question
         )
 
-        logging.info("User question: %s", user_question)
+        logging.info("User question received.")
 
         # Retrieve documents and generate answer
 
-        logging.info("Running Pinecone + Gemini RAG chain...")
+        logging.info(
+            "Running Pinecone + MiniLM + Gemini RAG chain..."
+        )
 
         response = qa_chain.invoke({
 
@@ -574,7 +584,7 @@ def chat():
         )
 
         logging.info(
-            "AEVIA response generated successfully."
+            "MediMind AI response generated successfully."
         )
 
         return jsonify({
@@ -591,13 +601,9 @@ def chat():
 
     except Exception as error:
 
-        # Print complete error in terminal
-
         logging.exception(
             "Chat request failed."
         )
-
-        # TEMPORARY LOCAL DEBUGGING RESPONSE
 
         return jsonify({
 
@@ -804,11 +810,15 @@ def health():
 
         "initialization_error": initialization_error,
 
-        "assistant": "AEVIA",
+        "assistant": "MediMind AI",
 
         "model": GEMINI_MODEL,
 
         "index": INDEX_NAME,
+
+        "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+
+        "embedding_dimensions": 384,
 
         "memory": "SQLite conversation buffer"
 

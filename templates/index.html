@@ -17,6 +17,7 @@
 <div class="app">
 
     <aside class="sidebar">
+
         <div class="brand">
             <div class="brand-name">AEVIA<span>.</span></div>
             <div class="brand-caption">HEALTH INTELLIGENCE</div>
@@ -27,11 +28,10 @@
             New conversation
         </button>
 
-        <div class="sidebar-heading">YOUR SPACE</div>
+        <div class="sidebar-heading">HISTORY</div>
 
-        <div class="sidebar-item active">
-            <span class="side-icon">◷</span>
-            Recent conversation
+        <div id="conversationList">
+            <div class="history-empty">Loading history...</div>
         </div>
 
         <div class="sidebar-bottom">
@@ -43,11 +43,13 @@
                 </div>
             </div>
         </div>
+
     </aside>
 
     <main class="main">
 
         <header class="topbar">
+
             <div>
                 <div class="topbar-title">AEVIA Assistant</div>
                 <div class="topbar-subtitle">Your health conversation</div>
@@ -55,8 +57,9 @@
 
             <div class="status">
                 <span class="status-dot"></span>
-                Online
+                <span id="connectionStatus">Online</span>
             </div>
+
         </header>
 
         <section class="workspace">
@@ -118,6 +121,7 @@
                     </button>
 
                 </div>
+
             </div>
 
             <div class="chat-area" id="chatArea"></div>
@@ -168,11 +172,7 @@
 
                         <input type="file" id="imageUpload" accept="image/*" hidden>
                         <input type="file" id="pdfUpload" accept=".pdf" hidden>
-                        <input
-                            type="file"
-                            id="docUpload"
-                            accept=".doc,.docx,.txt,.rtf,.csv,.xlsx,.xls"
-                            hidden>
+                        <input type="file" id="docUpload" accept=".doc,.docx,.txt,.rtf,.csv,.xlsx,.xls" hidden>
 
                     </div>
 
@@ -198,14 +198,16 @@
                 </div>
 
             </div>
+
         </section>
+
     </main>
+
 </div>
 
 <script>
-/* =================================
-   ELEMENT REFERENCES
-================================= */
+
+/* ELEMENT REFERENCES */
 
 const form = document.getElementById("chatForm");
 const input = document.getElementById("messageInput");
@@ -215,16 +217,39 @@ const sendButton = document.getElementById("sendButton");
 
 const attachButton = document.getElementById("attachButton");
 const attachMenu = document.getElementById("attachMenu");
-const selectedFile = document.getElementById("selectedFile");
+
+const conversationList = document.getElementById("conversationList");
+const connectionStatus = document.getElementById("connectionStatus");
 
 let conversationId = null;
-let selectedFiles = [];
 let isSending = false;
 
 
-/* =================================
-   DISPLAY MESSAGE
-================================= */
+/* API RESPONSE */
+
+async function getResponseData(response) {
+
+    const rawText = await response.text();
+
+    let data;
+
+    try {
+        data = rawText ? JSON.parse(rawText) : {};
+    } catch {
+        throw new Error("Invalid server response.");
+    }
+
+    if (!response.ok || data.success === false) {
+        throw new Error(
+            data.error || data.message || `Server error: ${response.status}`
+        );
+    }
+
+    return data;
+}
+
+
+/* DISPLAY MESSAGE */
 
 function addMessage(text, type) {
 
@@ -233,25 +258,42 @@ function addMessage(text, type) {
 
     const label = document.createElement("div");
     label.className = "message-label";
-
     label.textContent = type === "user" ? "YOU" : "AEVIA";
 
     const content = document.createElement("div");
     content.className = "message-content";
-
     content.textContent = text;
 
     message.append(label, content);
-
     chatArea.appendChild(message);
 
     chatArea.scrollTop = chatArea.scrollHeight;
 }
 
 
-/* =================================
-   SEND MESSAGE TO FLASK BACKEND
-================================= */
+/* TYPING INDICATOR */
+
+function showTyping() {
+
+    const typing = document.createElement("div");
+
+    typing.className = "typing";
+    typing.id = "typingIndicator";
+    typing.textContent = "AEVIA is thinking...";
+
+    chatArea.appendChild(typing);
+    chatArea.scrollTop = chatArea.scrollHeight;
+}
+
+
+function removeTyping() {
+
+    document.getElementById("typingIndicator")?.remove();
+
+}
+
+
+/* SEND MESSAGE */
 
 async function sendMessage(text) {
 
@@ -271,13 +313,7 @@ async function sendMessage(text) {
 
     sendButton.disabled = true;
 
-    const typing = document.createElement("div");
-    typing.className = "typing";
-    typing.textContent = "AEVIA is thinking...";
-
-    chatArea.appendChild(typing);
-
-    chatArea.scrollTop = chatArea.scrollHeight;
+    showTyping();
 
     try {
 
@@ -290,60 +326,33 @@ async function sendMessage(text) {
             },
 
             body: JSON.stringify({
-
                 question: text,
                 conversation_id: conversationId
-
             })
 
         });
 
-        const data = await response.json();
-
-        console.log("Status:", response.status);
-        console.log("Backend response:", data);
-
-        typing.remove();
-
-        if (!response.ok) {
-
-            throw new Error(
-                data.error ||
-                data.message ||
-                `Server error: ${response.status}`
-            );
-
-        }
-
-        if (data.success === false) {
-
-            throw new Error(
-                data.error || "Unable to generate response."
-            );
-
-        }
+        const data = await getResponseData(response);
 
         if (data.conversation_id) {
-
             conversationId = data.conversation_id;
-
         }
 
         const answer = data.answer || data.response;
 
-        if (!answer) {
-
-            throw new Error("The server returned an empty response.");
-
+        if (typeof answer !== "string" || !answer.trim()) {
+            throw new Error("Empty response received.");
         }
+
+        removeTyping();
 
         addMessage(answer, "assistant");
 
-    }
+        await loadConversations();
 
-    catch (error) {
+    } catch (error) {
 
-        typing.remove();
+        removeTyping();
 
         console.error("Chat error:", error);
 
@@ -352,96 +361,309 @@ async function sendMessage(text) {
             "assistant"
         );
 
-    }
-
-    finally {
+    } finally {
 
         isSending = false;
         sendButton.disabled = false;
         input.focus();
 
     }
+
 }
 
 
-/* =================================
-   FORM SUBMISSION
-================================= */
+/* FORM SUBMISSION */
 
-form.addEventListener("submit", function(event) {
+form.addEventListener("submit", event => {
 
     event.preventDefault();
-
     sendMessage(input.value);
 
 });
 
 
-/* =================================
-   SUGGESTION BUTTONS
-================================= */
+/* SUGGESTIONS */
 
 document.querySelectorAll(".suggestion").forEach(button => {
 
-    button.addEventListener("click", function() {
-
-        sendMessage(this.dataset.prompt);
-
+    button.addEventListener("click", () => {
+        sendMessage(button.dataset.prompt);
     });
 
 });
 
 
-/* =================================
-   NEW CONVERSATION
-================================= */
+/* NEW CONVERSATION */
 
-document.getElementById("newChat").addEventListener("click", function() {
+async function createNewConversation() {
 
-    conversationId = null;
+    if (isSending) return;
 
-    chatArea.innerHTML = "";
-    chatArea.style.display = "none";
+    try {
 
-    welcome.style.display = "flex";
+        const response = await fetch("/api/new-chat", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            }
+        });
 
-    input.value = "";
-    input.style.height = "auto";
+        const data = await getResponseData(response);
 
-    selectedFiles = [];
+        if (!data.conversation_id) {
+            throw new Error("Conversation ID not received.");
+        }
 
-    selectedFile.textContent = "";
-    selectedFile.classList.remove("show");
+        conversationId = data.conversation_id;
 
-    input.focus();
+        chatArea.innerHTML = "";
+        chatArea.style.display = "none";
 
-});
+        welcome.style.display = "flex";
+
+        input.value = "";
+        input.style.height = "auto";
+
+        await loadConversations();
+
+        input.focus();
+
+    } catch (error) {
+
+        console.error("New chat error:", error);
+        alert(error.message);
+
+    }
+
+}
+
+document.getElementById("newChat").addEventListener(
+    "click",
+    createNewConversation
+);
 
 
-/* =================================
-   TEXTAREA AUTO RESIZE
-================================= */
+/* LOAD HISTORY */
+
+async function loadConversations() {
+
+    try {
+
+        const response = await fetch("/api/conversations");
+        const data = await getResponseData(response);
+
+        const conversations = Array.isArray(data)
+            ? data
+            : (data.conversations || data.data || []);
+
+        conversationList.innerHTML = "";
+
+        if (!conversations.length) {
+
+            const empty = document.createElement("div");
+            empty.className = "history-empty";
+            empty.textContent = "No conversations yet";
+
+            conversationList.appendChild(empty);
+
+            return;
+        }
+
+        conversations.forEach(conversation => {
+
+            const id = conversation.id || conversation.conversation_id;
+
+            if (!id) return;
+
+            const item = document.createElement("div");
+            item.className = "sidebar-item";
+            item.dataset.conversationId = id;
+
+            if (String(id) === String(conversationId)) {
+                item.classList.add("active");
+            }
+
+            const icon = document.createElement("span");
+            icon.className = "side-icon";
+            icon.textContent = "◷";
+
+            const title = document.createElement("span");
+            title.className = "history-title";
+
+            title.textContent =
+                conversation.title ||
+                conversation.name ||
+                conversation.question ||
+                "Recent conversation";
+
+            const deleteButton = document.createElement("button");
+
+            deleteButton.type = "button";
+            deleteButton.className = "history-delete";
+            deleteButton.textContent = "Delete";
+            deleteButton.setAttribute("aria-label", "Delete conversation");
+
+            deleteButton.addEventListener("click", event => {
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                deleteConversation(id);
+
+            });
+
+            item.append(icon, title, deleteButton);
+
+            item.addEventListener("click", () => {
+                openConversation(id);
+            });
+
+            conversationList.appendChild(item);
+
+        });
+
+    } catch (error) {
+
+        console.error("History loading error:", error);
+
+    }
+
+}
+
+
+/* DELETE CONVERSATION */
+
+async function deleteConversation(id) {
+
+    if (isSending) return;
+
+    const confirmed = confirm(
+        "Are you sure you want to delete this conversation?"
+    );
+
+    if (!confirmed) return;
+
+    try {
+
+        const response = await fetch(
+            `/api/conversations/${encodeURIComponent(id)}`,
+            {
+                method: "DELETE"
+            }
+        );
+
+        await getResponseData(response);
+
+        if (String(conversationId) === String(id)) {
+
+            conversationId = null;
+
+            chatArea.innerHTML = "";
+            chatArea.style.display = "none";
+
+            welcome.style.display = "flex";
+
+            input.value = "";
+            input.style.height = "auto";
+
+        }
+
+        await loadConversations();
+
+    } catch (error) {
+
+        console.error("Delete error:", error);
+
+        alert("Unable to delete conversation: " + error.message);
+
+    }
+
+}
+
+
+/* OPEN CONVERSATION */
+
+async function openConversation(id) {
+
+    if (isSending) return;
+
+    try {
+
+        const response = await fetch(
+            `/api/conversations/${encodeURIComponent(id)}`
+        );
+
+        const data = await getResponseData(response);
+
+        const messages =
+            data.messages ||
+            data.conversation?.messages ||
+            data.data?.messages ||
+            [];
+
+        if (!Array.isArray(messages)) {
+            throw new Error("Invalid conversation history.");
+        }
+
+        conversationId = id;
+
+        chatArea.innerHTML = "";
+
+        welcome.style.display = "none";
+        chatArea.style.display = "flex";
+
+        messages.forEach(message => {
+
+            const role = message.role || message.sender;
+
+            const content =
+                message.content ??
+                message.message ??
+                message.text ??
+                "";
+
+            if (!content) return;
+
+            addMessage(
+                content,
+                role === "user" ? "user" : "assistant"
+            );
+
+        });
+
+        await loadConversations();
+
+    } catch (error) {
+
+        console.error("Open conversation error:", error);
+        alert(error.message);
+
+    }
+
+}
+
+
+/* TEXTAREA AUTO RESIZE */
 
 input.addEventListener("input", function() {
 
     this.style.height = "auto";
-
-    this.style.height =
-        Math.min(this.scrollHeight, 130) + "px";
+    this.style.height = Math.min(this.scrollHeight, 130) + "px";
 
 });
 
 
-/* =================================
-   ENTER TO SEND
-================================= */
+/* ENTER TO SEND */
 
-input.addEventListener("keydown", function(event) {
+input.addEventListener("keydown", event => {
 
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (
+        event.key === "Enter" &&
+        !event.shiftKey &&
+        !event.isComposing
+    ) {
 
         event.preventDefault();
-
         form.requestSubmit();
 
     }
@@ -449,56 +671,79 @@ input.addEventListener("keydown", function(event) {
 });
 
 
-/* =================================
-   ATTACHMENT MENU
-================================= */
+/* ATTACHMENT MENU */
 
-attachButton.addEventListener("click", function(event) {
+attachButton.addEventListener("click", event => {
 
     event.stopPropagation();
-
     attachMenu.classList.toggle("show");
 
 });
 
 
-document.addEventListener("click", function(event) {
+document.addEventListener("click", event => {
 
     if (!event.target.closest(".attach-wrapper")) {
-
         attachMenu.classList.remove("show");
-
     }
 
 });
 
 
-/* =================================
-   FILE SELECTION
-================================= */
+/* FILE SELECTION */
 
 ["imageUpload", "pdfUpload", "docUpload"].forEach(id => {
 
     document.getElementById(id).addEventListener("change", function() {
 
-        const file = this.files[0];
+        if (!this.files.length) return;
 
-        if (!file) return;
-
-        selectedFiles.push(file);
-
-        selectedFile.textContent =
-            selectedFiles.map(file => file.name).join(" · ");
-
-        selectedFile.classList.add("show");
-
-        attachMenu.classList.remove("show");
+        alert(
+            "File uploads are not supported by the current backend yet."
+        );
 
         this.value = "";
+        attachMenu.classList.remove("show");
 
     });
 
 });
+
+
+/* BACKEND STATUS */
+
+async function checkBackend() {
+
+    try {
+
+        const response = await fetch("/health");
+        const data = await getResponseData(response);
+
+        connectionStatus.textContent =
+            data.chatbot_initialized === false
+                ? "Initializing"
+                : "Online";
+
+    } catch (error) {
+
+        connectionStatus.textContent = "Unavailable";
+        console.error("Backend health error:", error);
+
+    }
+
+}
+
+
+/* INITIALIZE */
+
+async function initializeApp() {
+
+    await checkBackend();
+    await loadConversations();
+
+}
+
+initializeApp();
 
 </script>
 

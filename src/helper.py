@@ -1,14 +1,16 @@
 
+import os
 from typing import List
 
+from dotenv import load_dotenv
+from langchain_core.documents import Document
 from langchain_community.document_loaders import (
     DirectoryLoader,
     PyPDFLoader
 )
-
-from langchain_core.documents import Document
-
 from langchain_huggingface import HuggingFaceEmbeddings
+
+load_dotenv()
 
 
 # Load PDF files
@@ -18,39 +20,25 @@ def load_pdf_files(data):
         glob="*.pdf",
         loader_cls=PyPDFLoader
     )
-
-    documents = loader.load()
-    return documents
+    return loader.load()
 
 
 # Filter document metadata
 def filter_to_minimal_docs(docs: List[Document]) -> List[Document]:
-    minimal_docs = []
-
-    for doc in docs:
-        minimal_docs.append(
-            Document(
-                page_content=doc.page_content,
-                metadata={
-                    "source": doc.metadata.get("source")
-                }
-            )
+    return [
+        Document(
+            page_content=doc.page_content,
+            metadata={"source": doc.metadata.get("source")}
         )
-
-    return minimal_docs
-
-
-# Download embedding model
-def download_embeddings():
-    embeddings = HuggingFaceEmbeddings(
-        model_name="sentence-transformers/all-MiniLM-L6-v2"
-    )
-
-    return embeddings
+        for doc in docs
+    ]
 
 
-# Initialize embeddings
-embedding = download_embeddings()
+# Initialize MiniLM embeddings
+embedding = HuggingFaceEmbeddings(
+    model_name="sentence-transformers/all-MiniLM-L6-v2",
+    model_kwargs={"device": "cpu"},
+    encode_kwargs={"normalize_embeddings": True}
+)
 
-print("Embedding model loaded successfully!")
-
+print("MiniLM embeddings initialized successfully!")
