@@ -12,8 +12,6 @@ from langchain_huggingface import HuggingFaceEmbeddings
 
 load_dotenv()
 
-
-# Load PDF files
 def load_pdf_files(data):
     loader = DirectoryLoader(
         data,
@@ -22,8 +20,6 @@ def load_pdf_files(data):
     )
     return loader.load()
 
-
-# Filter document metadata
 def filter_to_minimal_docs(docs: List[Document]) -> List[Document]:
     return [
         Document(
@@ -33,12 +29,17 @@ def filter_to_minimal_docs(docs: List[Document]) -> List[Document]:
         for doc in docs
     ]
 
-
-# Initialize MiniLM embeddings
+# ONNX CPU embeddings
 embedding = HuggingFaceEmbeddings(
     model_name="sentence-transformers/all-MiniLM-L6-v2",
-    model_kwargs={"device": "cpu"},
-    encode_kwargs={"normalize_embeddings": True}
+    model_kwargs={
+        "device": "cpu",
+        "backend": "onnx"
+    },
+    encode_kwargs={
+        "normalize_embeddings": True,
+        "batch_size": 8
+    }
 )
 
-print("MiniLM embeddings initialized successfully!")
+print("ONNX MiniLM embeddings initialized successfully!")
