@@ -1,7 +1,6 @@
 
-
-from dotenv import load_dotenv
 import os
+from dotenv import load_dotenv
 
 from src.helper import (
     load_pdf_files,
@@ -10,26 +9,35 @@ from src.helper import (
 )
 
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from pinecone import Pinecone, ServerlessSpec
+from pinecone import Pinecone
 from langchain_pinecone import PineconeVectorStore
 
 
 # Load environment variables
 load_dotenv()
 
-PINECONE_API_KEY = os.environ.get("PINECONE_API_KEY")
-OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
+PINECONE_API_KEY = os.getenv("PINECONE_API_KEY")
+PINECONE_INDEX_NAME = os.getenv(
+    "PINECONE_INDEX_NAME",
+    "medical-bot-minilm"
+)
 
-# Check Pinecone API key
 if not PINECONE_API_KEY:
     raise ValueError("PINECONE_API_KEY not found in .env file")
 
 
-# Load PDF files
+# Load PDF documents
 extracted_data = load_pdf_files(data="data/")
+
+if not extracted_data:
+    raise ValueError("No PDF documents found in the data folder.")
+
 
 # Filter documents
 filter_data = filter_to_minimal_docs(extracted_data)
+
+if not filter_data:
+    raise ValueError("No valid document content found.")
 
 
 # Split documents into chunks
@@ -46,60 +54,89 @@ text_chunks = text_split(filter_data)
 print("Total text chunks:", len(text_chunks))
 
 
-# Download embeddings
+# Generate embeddings
 embeddings = download_embeddings()
 
 
 # Initialize Pinecone
 pc = Pinecone(api_key=PINECONE_API_KEY)
 
-index_name = "medical-bot"
+index = pc.Index(PINECONE_INDEX_NAME)
 
-# Create index if it does not exist
-if index_name not in pc.list_indexes().names():
-    pc.create_index(
-        name=index_name,
-        dimension=384,
-        metric="cosine",
-        spec=ServerlessSpec(
-            cloud="aws",
-            region="us-east-1"
-        )
+# Verify index dimension
+index_description = pc.describe_index(PINECONE_INDEX_NAME)
+
+if index_description.dimension != 384:
+    raise ValueError(
+        "Pinecone index dimension must be 384."
     )
 
-# Connect to existing index
-index = pc.Index(index_name)
 
-# Check existing record count
+# Check existing records
 stats = index.describe_index_stats()
-existing_count = stats["total_vector_count"]
+existing_count = stats.total_vector_count
 
 print("Existing Pinecone records:", existing_count)
 
 
-# Upload only remaining chunks
-if existing_count < len(text_chunks):
+# Generate stable IDs for document chunks
+for i, document in enumerate(text_chunks):
+    document.metadata["id"] = f"medical-doc-{i}"
 
-    remaining_chunks = text_chunks[existing_count:]
 
-    print("Remaining chunks to upload:", len(remaining_chunks))
+# Check existing IDs in Pinecone
+existing_ids = set()
 
-    docsearch = PineconeVectorStore.from_documents(
-    documents=remaining_chunks,
-    embedding=embeddings,
-    index_name=index_name,
-    batch_size=32
-)
+for start in range(0, len(text_chunks), 100):
+    batch_ids = [
+        f"medical-doc-{i}"
+        for i in range(start, min(start + 100, len(text_chunks)))
+    ]
+
+    response = index.fetch(ids=batch_ids)
+
+    existing_ids.update(response.vectors.keys())
+
+
+# Select only documents that are not already uploaded
+remaining_chunks = [
+    document
+    for document in text_chunks
+    if document.metadata["id"] not in existing_ids
+]
+
+print("Remaining chunks to upload:", len(remaining_chunks))
+
+
+# Upload remaining documents
+if remaining_chunks:
+
+    docsearch = PineconeVectorStore(
+        index=index,
+        embedding=embeddings
+    )
+
+    docsearch.add_documents(
+        documents=remaining_chunks,
+        ids=[
+            document.metadata["id"]
+            for document in remaining_chunks
+        ],
+        batch_size=32
+    )
 
     print("Remaining documents uploaded successfully!")
+
 else:
-    print("All chunks are already uploaded!")
+    print("All document chunks are already uploaded!")
 
 
 # Verify final record count
 final_stats = index.describe_index_stats()
 
-print("Final Pinecone record count:",
-      final_stats["total_vector_count"])
+print(
+    "Final Pinecone record count:",
+    final_stats.total_vector_count
+)
 
 print("Indexing process completed!")
