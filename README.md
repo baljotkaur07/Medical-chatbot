@@ -1,133 +1,140 @@
-# AEVIA Health – AI-Powered Medical Chatbot
+# AEVIA Health
 
-AEVIA Health is an AI-powered medical chatbot that helps users understand medical information through natural conversations. It uses Retrieval-Augmented Generation (RAG) to retrieve relevant information from a medical knowledge base and generate context-aware responses.
+### AI-Powered Medical Chatbot | Retrieval-Augmented Generation (RAG)
 
-## Features
+AEVIA Health is an AI-powered medical chatbot that provides context-aware responses to medical queries using Retrieval-Augmented Generation (RAG). It combines semantic search with Google Gemini to generate responses based on information retrieved from a medical knowledge base.
 
-- AI-powered medical question answering
-- Retrieval-Augmented Generation (RAG)
-- Medical knowledge retrieval using Pinecone
-- Context-aware conversations
-- Local LLM integration using Ollama
-- Chat history management using SQLite
-- Interactive chatbot interface
+The application uses browser-based text embeddings and Pinecone vector search, providing an efficient retrieval process while reducing backend memory consumption.
+
+**Live Application:** [AEVIA Health](https://medical-chatbot-2dw0.onrender.com)
+
+---
+
+## Overview
+
+AEVIA Health uses a RAG-based architecture to retrieve relevant information from a medical document collection before generating responses.
+
+By combining document retrieval with Google Gemini, the system provides responses supported by relevant medical context rather than relying entirely on the language model's internal knowledge.
+
+The application is developed using Python, Flask, Pinecone, Google Gemini, and Transformers.js.
+
+## Key Features
+
+- **AI-Powered Conversations:** Generates natural-language responses to medical queries.
+- **RAG Integration:** Retrieves relevant medical information to provide contextual responses.
+- **Semantic Search:** Identifies relevant document content based on query meaning.
+- **Browser-Based Embeddings:** Generates 384-dimensional embeddings using Transformers.js.
+- **Vector Search:** Uses Pinecone for similarity-based information retrieval.
+- **Conversation History:** Maintains chat history using SQLite.
+- **Interactive Interface:** Provides a responsive conversational user experience.
+- **Cloud Deployment:** Hosted on Render.
 
 ## Technology Stack
 
-- **Frontend:** HTML, CSS
-- **Backend:** Python, Flask
-- **LLM:** Ollama (Qwen 2.5 3B)
-- **Embeddings:** Hugging Face Sentence Transformers
-- **Vector Database:** Pinecone
-- **Framework:** LangChain
-- **Database:** SQLite
-- **Deployment:** AWS EC2 (Ubuntu)
+| Component | Technology |
+|---|---|
+| Frontend | HTML, CSS, JavaScript |
+| Backend | Python, Flask |
+| Language Model | Google Gemini |
+| Embedding Model | all-MiniLM-L6-v2 |
+| Embedding Runtime | Transformers.js |
+| Vector Database | Pinecone |
+| Architecture | Retrieval-Augmented Generation (RAG) |
+| Database | SQLite |
+| Deployment | Render |
+| WSGI Server | Gunicorn |
 
-## Requirements
+## System Architecture
 
-### Software Requirements
-- Python 3.11
-- Flask
-- LangChain
-- Pinecone
-- Hugging Face Sentence Transformers
-- Ollama
-- SQLite
-- Git
+The application follows a six-step workflow:
 
-### Cloud Requirements
-- AWS account
-- AWS EC2 instance (Ubuntu)
-- Minimum 8 GB RAM (16 GB recommended)
-- SSH access
+1. **User Query:** The user submits a question through the chatbot interface.
+2. **Embedding Generation:** Transformers.js converts the query into a 384-dimensional vector in the browser.
+3. **Similarity Search:** The generated vector is used to search for relevant records in Pinecone.
+4. **Context Retrieval:** Relevant medical document chunks are retrieved from the vector database.
+5. **Response Generation:** Retrieved context is passed to Google Gemini to generate a contextual response.
+6. **Conversation Storage:** Chat messages are stored in SQLite.
 
-### API Configuration
-- Pinecone API Key
-- Pinecone Index Name
-- Flask Secret Key
-- Ollama model: `qwen2.5:3b`
+## Project Structure
 
-## Installation
+```text
+Medical-chatbot/
+│
+├── app.py
+├── requirements.txt
+├── setup.py
+├── .gitignore
+│
+├── src/
+│   └── helper.py
+│
+├── templates/
+│   └── index.html
+│
+├── static/
+│   └── style.css
+│
+├── research/
+│
+└── README.md
+```
 
-**1. Clone the repository**
+## Getting Started
+
+### Clone the Repository
 
 ```bash
 git clone https://github.com/baljotkaur07/Medical-chatbot.git
-
 cd Medical-chatbot
 ```
 
-**2. Create and activate the Conda environment**
+### Set Up the Environment
 
 ```bash
 conda create -n medical-chatbot python=3.11 -y
-
 conda activate medical-chatbot
 ```
 
-**3. Install dependencies**
+### Install Dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-**4. Install Ollama and download the model**
+### Configure Environment Variables
 
-Download Ollama: https://ollama.com/download
-
-```bash
-ollama pull qwen2.5:3b
-```
-
-**5. Configure environment variables**
-
-Create a `.env` file:
+Create a `.env` file in the project root directory:
 
 ```env
-PINECONE_API_KEY=your_api_key
-PINECONE_INDEX_NAME=medical-bot
+GOOGLE_API_KEY=your_google_api_key
+PINECONE_API_KEY=your_pinecone_api_key
+PINECONE_INDEX_NAME=medical-bot-minilm
+GEMINI_MODEL=gemini-3.5-flash-lite
 FLASK_SECRET_KEY=your_secret_key
-OLLAMA_MODEL=qwen2.5:3b
 ```
 
-**6. Run the application**
+Keep your API keys private and ensure `.env` is included in `.gitignore`.
+
+### Run the Application
 
 ```bash
 python app.py
 ```
 
-Open in your browser:
+Open `http://127.0.0.1:5000` in your browser.
 
-```text
-http://127.0.0.1:5000
-```
+## Deployment
 
-## AWS Deployment
+AEVIA Health is deployed on **Render**, using Gunicorn as the WSGI server and environment variables for application configuration.
 
-AEVIA Health is designed to be deployed on an AWS EC2 Ubuntu instance.
-
-Deployment tools:
-- AWS EC2
-- Ubuntu Server
-- Gunicorn
-- Nginx
-- Ollama
-
-The Flask application and Ollama model run on EC2, while Pinecone provides the hosted vector database.
-
-## Important Notes
-
-- Keep API keys and `.env` credentials private.
-- An existing Pinecone index populated with the required embeddings is needed.
-- Ensure sufficient EC2 RAM for running Ollama.
-- Use persistent storage for SQLite chat history.
-- AWS hosting may incur charges.
+---
 
 ## Author
 
 **Baljot Kaur**
 
-B.Tech Computer Science and Engineering
+B.Tech – Computer Science and Engineering
 
-GitHub repo: "https://github.com/baljotkaur07/Medical-chatbot.git"
+GitHub: [@baljotkaur07](https://github.com/baljotkaur07)
 
+**Project Repository:** [AEVIA Health – Medical Chatbot](https://github.com/baljotkaur07/Medical-chatbot)
