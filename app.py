@@ -1,39 +1,24 @@
 
 from flask import Flask, render_template, request, jsonify, session
-from src.helper import embedding
-
-from langchain_pinecone import PineconeVectorStore
-from langchain_google_genai import ChatGoogleGenerativeAI
-
-from langchain.chains import create_retrieval_chain
-from langchain.chains.combine_documents import create_stuff_documents_chain
-
-from langchain_core.prompts import (
-    ChatPromptTemplate,
-    MessagesPlaceholder
-)
-
-from langchain_core.messages import HumanMessage, AIMessage
-
 from dotenv import load_dotenv
+
+from pinecone import Pinecone
+from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
 
 import os
 import sqlite3
 import uuid
 import logging
+import math
 from datetime import datetime
 
 
 # ==========================================
-# LOAD ENVIRONMENT VARIABLES
+# ENVIRONMENT
 # ==========================================
 
 load_dotenv()
-
-
-# ==========================================
-# APP CONFIGURATION
-# ==========================================
 
 app = Flask(__name__)
 
@@ -43,6 +28,7 @@ app.secret_key = os.getenv(
 )
 
 app.config["JSON_SORT_KEYS"] = False
+app.config["MAX_CONTENT_LENGTH"] = 100 * 1024
 
 logging.basicConfig(
     level=logging.INFO,
@@ -51,51 +37,39 @@ logging.basicConfig(
 
 
 # ==========================================
-# API CONFIGURATION
+# CONFIGURATION
 # ==========================================
 
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
+PINECONE_API_KEY = os.getenv("PINECONE_API_KEY")
 
 GEMINI_MODEL = os.getenv(
     "GEMINI_MODEL",
     "gemini-3.5-flash-lite"
 )
 
-
-# ==========================================
-# PINECONE CONFIGURATION
-# ==========================================
-
-PINECONE_API_KEY = os.getenv("PINECONE_API_KEY")
-
 INDEX_NAME = os.getenv(
     "PINECONE_INDEX_NAME",
     "medical-bot-minilm"
 )
-
-
-# ==========================================
-# DATABASE CONFIGURATION
-# ==========================================
 
 DATABASE = os.path.join(
     app.root_path,
     "chat_history.db"
 )
 
-
-qa_chain = None
+pinecone_index = None
+llm = None
 initialization_error = None
 
 
 # ==========================================
-# DATABASE FUNCTIONS
+# DATABASE
 # ==========================================
 
 def get_db():
 
     connection = sqlite3.connect(DATABASE)
-
     connection.row_factory = sqlite3.Row
 
     connection.execute("PRAGMA foreign_keys = ON")
@@ -128,14 +102,12 @@ def initialize_database():
             )
         """)
 
-    logging.info("MediMind AI database initialized.")
+    logging.info("Database initialized.")
 
 
 def create_conversation():
 
     conversation_id = str(uuid.uuid4())
-
-    created_at = datetime.now().isoformat()
 
     with get_db() as db:
 
@@ -147,7 +119,7 @@ def create_conversation():
             (
                 conversation_id,
                 "New conversation",
-                created_at
+                datetime.now().isoformat()
             )
         )
 
@@ -155,8 +127,6 @@ def create_conversation():
 
 
 def save_message(conversation_id, role, content):
-
-    created_at = datetime.now().isoformat()
 
     with get_db() as db:
 
@@ -170,7 +140,7 @@ def save_message(conversation_id, role, content):
                 conversation_id,
                 role,
                 str(content),
-                created_at
+                datetime.now().isoformat()
             )
         )
 
@@ -192,10 +162,6 @@ def save_message(conversation_id, role, content):
             )
 
 
-# ==========================================
-# CONVERSATION MEMORY
-# ==========================================
-
 def get_chat_history(conversation_id, limit=10):
 
     with get_db() as db:
@@ -211,20 +177,16 @@ def get_chat_history(conversation_id, limit=10):
             (conversation_id, limit)
         ).fetchall()
 
-    rows = list(reversed(rows))
-
     history = []
 
-    for row in rows:
+    for row in reversed(rows):
 
         if row["role"] == "user":
-
             history.append(
                 HumanMessage(content=row["content"])
             )
 
         elif row["role"] == "assistant":
-
             history.append(
                 AIMessage(content=row["content"])
             )
@@ -233,65 +195,33 @@ def get_chat_history(conversation_id, limit=10):
 
 
 # ==========================================
-# INITIALIZE MEDIMIND AI
+# INITIALIZE PINECONE + GEMINI
 # ==========================================
 
 def initialize_chatbot():
 
-    global qa_chain, initialization_error
+    global pinecone_index, llm, initialization_error
 
     try:
 
         logging.info("Initializing MediMind AI...")
 
-        # Check API keys
-
         if not GOOGLE_API_KEY:
-
-            raise ValueError(
-                "GOOGLE_API_KEY is missing in .env file."
-            )
+            raise ValueError("GOOGLE_API_KEY is missing.")
 
         if not PINECONE_API_KEY:
+            raise ValueError("PINECONE_API_KEY is missing.")
 
-            raise ValueError(
-                "PINECONE_API_KEY is missing in .env file."
-            )
+        # Direct Pinecone connection.
+        # No MiniLM model is loaded here.
 
-        # Load MiniLM embeddings
+        pc = Pinecone(api_key=PINECONE_API_KEY)
 
-        embeddings = embedding
+        pinecone_index = pc.Index(INDEX_NAME)
 
-        logging.info(
-            "MiniLM embeddings loaded successfully."
-        )
+        logging.info("Pinecone connected: %s", INDEX_NAME)
 
-        # Connect to existing Pinecone index
-
-        logging.info(
-            "Connecting to Pinecone index: %s",
-            INDEX_NAME
-        )
-
-        vector_store = PineconeVectorStore.from_existing_index(
-            index_name=INDEX_NAME,
-            embedding=embeddings
-        )
-
-        logging.info("Pinecone connected successfully.")
-
-        # Create retriever
-
-        retriever = vector_store.as_retriever(
-            search_type="similarity",
-            search_kwargs={"k": 3}
-        )
-
-        logging.info("Retriever created successfully.")
-
-        # Initialize Gemini
-
-        logging.info("Connecting to Gemini...")
+        # Gemini initialization
 
         llm = ChatGoogleGenerativeAI(
             model=GEMINI_MODEL,
@@ -300,99 +230,145 @@ def initialize_chatbot():
             max_output_tokens=500
         )
 
-        logging.info(
-            "Gemini client initialized: %s",
-            GEMINI_MODEL
-        )
+        initialization_error = None
 
-        # System prompt
+        logging.info("Gemini initialized: %s", GEMINI_MODEL)
+        logging.info("MediMind AI initialized successfully.")
 
-        system_prompt = """
+    except Exception as error:
+
+        pinecone_index = None
+        llm = None
+
+        initialization_error = str(error)
+
+        logging.exception("Chatbot initialization failed.")
+
+
+# ==========================================
+# VALIDATE BROWSER EMBEDDING
+# ==========================================
+
+def validate_embedding(vector):
+
+    if not isinstance(vector, list):
+        return False
+
+    if len(vector) != 384:
+        return False
+
+    for value in vector:
+
+        if isinstance(value, bool):
+            return False
+
+        if not isinstance(value, (int, float)):
+            return False
+
+        if not math.isfinite(value):
+            return False
+
+    return True
+
+
+# ==========================================
+# RETRIEVE DOCUMENTS FROM PINECONE
+# ==========================================
+
+def retrieve_documents(vector):
+
+    result = pinecone_index.query(
+        vector=vector,
+        top_k=3,
+        include_metadata=True
+    )
+
+    documents = []
+
+    for match in result.matches:
+
+        metadata = match.metadata or {}
+
+        content = metadata.get("text", "")
+
+        if content:
+
+            documents.append(content)
+
+    return documents
+
+
+# ==========================================
+# GENERATE MEDICAL ANSWER
+# ==========================================
+
+def generate_answer(question, documents, history):
+
+    context = "\n\n".join(documents)
+
+    if not context.strip():
+        context = "No relevant medical information was retrieved."
+
+    system_prompt = f"""
 You are MediMind AI, a medical knowledge assistant.
 
-Your purpose is to help users understand medical
-information in a clear, simple and responsible way.
-
-Use the provided medical context to answer questions.
+Your purpose is to explain medical information
+clearly, simply and responsibly.
 
 Instructions:
 
 1. Explain medical concepts in easy language.
 2. Keep answers relevant to the user's question.
-3. Organize longer answers using short headings or bullet points.
+3. Use short headings or bullet points when useful.
 4. Use the provided medical context as your primary source.
-5. If the context does not contain enough information,
-   clearly say that sufficient information is unavailable.
+5. If the context does not contain sufficient information,
+   clearly mention that.
 6. Never invent medical facts or references.
-7. Do not provide a definitive medical diagnosis.
+7. Never provide a definitive medical diagnosis.
 8. Do not prescribe medicines or personalized treatments.
 9. For serious or worsening symptoms, advise the user
    to seek medical attention.
-10. Encourage users to consult qualified healthcare
+10. Encourage consultation with qualified healthcare
     professionals for personal medical decisions.
-11. Avoid unnecessary greetings and repetitive disclaimers.
+11. Avoid repetitive disclaimers.
 12. Do not claim to be a human doctor.
 13. Use conversation history to understand follow-up questions.
-14. When a user says "it", "they", "this" or "that",
-    use previous conversation to understand the reference.
 
 Medical Context:
+
 {context}
 """
 
-        # Chat prompt with memory
+    messages = [
+        SystemMessage(content=system_prompt)
+    ]
 
-        prompt = ChatPromptTemplate.from_messages([
+    messages.extend(history)
 
-            ("system", system_prompt),
+    messages.append(
+        HumanMessage(content=question)
+    )
 
-            MessagesPlaceholder(
-                variable_name="chat_history"
-            ),
+    response = llm.invoke(messages)
 
-            ("human", "{input}")
+    answer = response.content
 
-        ])
+    if isinstance(answer, list):
 
-        # Create document chain
-
-        document_chain = create_stuff_documents_chain(
-            llm,
-            prompt
+        answer = " ".join(
+            item.get("text", "")
+            for item in answer
+            if isinstance(item, dict)
         )
 
-        logging.info(
-            "Document chain created successfully."
-        )
+    if not answer:
+        raise ValueError("Gemini returned an empty answer.")
 
-        # Create RAG retrieval chain
-
-        qa_chain = create_retrieval_chain(
-            retriever,
-            document_chain
-        )
-
-        initialization_error = None
-
-        logging.info("MediMind AI initialized successfully.")
-        logging.info("Model: %s", GEMINI_MODEL)
-        logging.info("Index: %s", INDEX_NAME)
-        logging.info("MiniLM embeddings enabled.")
-        logging.info("Conversation memory enabled.")
-
-    except Exception as error:
-
-        qa_chain = None
-
-        initialization_error = str(error)
-
-        logging.exception(
-            "MediMind AI initialization failed."
-        )
+    return str(answer)
 
 
 # ==========================================
-# INITIALIZE DATABASE AND CHATBOT
+# INITIALIZE APPLICATION
 # ==========================================
 
 initialize_database()
@@ -400,7 +376,7 @@ initialize_chatbot()
 
 
 # ==========================================
-# HOME PAGE
+# HOME
 # ==========================================
 
 @app.route("/", methods=["GET"])
@@ -423,11 +399,8 @@ def new_chat():
         session["conversation_id"] = conversation_id
 
         return jsonify({
-
             "success": True,
-
             "conversation_id": conversation_id
-
         })
 
     except Exception:
@@ -435,75 +408,58 @@ def new_chat():
         logging.exception("New conversation error.")
 
         return jsonify({
-
             "success": False,
-
             "error": "Unable to create a new conversation."
-
         }), 500
 
 
 # ==========================================
-# CHAT API
+# CHAT
 # ==========================================
 
 @app.route("/chat", methods=["POST"])
 def chat():
 
-    # Accept JSON or form data
+    data = request.get_json(silent=True) or {}
 
-    if request.is_json:
+    user_question = (
+        data.get("message")
+        or data.get("question")
+        or ""
+    )
 
-        data = request.get_json(silent=True) or {}
+    user_question = user_question.strip()
 
-        user_question = (
-            data.get("message")
-            or data.get("question")
-            or ""
-        ).strip()
-
-        conversation_id = data.get("conversation_id")
-
-    else:
-
-        user_question = request.form.get(
-            "message",
-            ""
-        ).strip()
-
-        conversation_id = session.get("conversation_id")
-
-    # Validate question
+    conversation_id = data.get("conversation_id")
+    browser_vector = data.get("embedding")
 
     if not user_question:
 
         return jsonify({
-
             "success": False,
-
             "error": "Please enter a message."
-
         }), 400
 
-    # Check chatbot initialization
-
-    if qa_chain is None:
+    if not validate_embedding(browser_vector):
 
         return jsonify({
-
             "success": False,
+            "error": "Invalid embedding. Expected 384 numerical values."
+        }), 400
 
+    if pinecone_index is None or llm is None:
+
+        return jsonify({
+            "success": False,
             "error": "MediMind AI is currently unavailable.",
-
             "details": initialization_error
-
         }), 503
 
     try:
 
         logging.info("New chat request received.")
 
-        # Verify existing conversation
+        # Verify conversation
 
         if conversation_id:
 
@@ -511,33 +467,28 @@ def chat():
 
                 existing = db.execute(
                     """
-                    SELECT id
-                    FROM conversations
+                    SELECT id FROM conversations
                     WHERE id = ?
                     """,
                     (conversation_id,)
                 ).fetchone()
 
             if not existing:
-
                 conversation_id = None
 
         # Create conversation if required
 
         if not conversation_id:
-
             conversation_id = create_conversation()
 
         session["conversation_id"] = conversation_id
 
-        # Get previous chat history
+        # Get previous history before saving current question
 
         chat_history = get_chat_history(
             conversation_id,
             limit=10
         )
-
-        # Save user message
 
         save_message(
             conversation_id,
@@ -545,37 +496,24 @@ def chat():
             user_question
         )
 
-        logging.info("User question received.")
+        # Direct vector search
 
-        # Retrieve documents and generate answer
+        logging.info("Querying Pinecone using browser embedding.")
+
+        documents = retrieve_documents(browser_vector)
 
         logging.info(
-            "Running Pinecone + MiniLM + Gemini RAG chain..."
+            "Retrieved %s medical documents.",
+            len(documents)
         )
 
-        response = qa_chain.invoke({
+        # Gemini answer
 
-            "input": user_question,
-
-            "chat_history": chat_history
-
-        })
-
-        # Extract answer
-
-        answer = response.get("answer")
-
-        if not answer:
-
-            raise ValueError(
-                "The RAG chain returned an empty answer."
-            )
-
-        if not isinstance(answer, str):
-
-            answer = str(answer)
-
-        # Save assistant response
+        answer = generate_answer(
+            user_question,
+            documents,
+            chat_history
+        )
 
         save_message(
             conversation_id,
@@ -583,39 +521,27 @@ def chat():
             answer
         )
 
-        logging.info(
-            "MediMind AI response generated successfully."
-        )
+        logging.info("Response generated successfully.")
 
         return jsonify({
-
             "success": True,
-
             "conversation_id": conversation_id,
-
             "question": user_question,
-
             "answer": answer
-
         })
 
     except Exception as error:
 
-        logging.exception(
-            "Chat request failed."
-        )
+        logging.exception("Chat request failed.")
 
         return jsonify({
-
             "success": False,
-
             "error": str(error)
-
         }), 500
 
 
 # ==========================================
-# GET ALL CONVERSATIONS
+# GET CONVERSATIONS
 # ==========================================
 
 @app.route("/api/conversations", methods=["GET"])
@@ -634,23 +560,16 @@ def get_conversations():
             ).fetchall()
 
         return jsonify([
-
             dict(item) for item in conversations
-
         ])
 
     except Exception:
 
-        logging.exception(
-            "Conversation history error."
-        )
+        logging.exception("Conversation history error.")
 
         return jsonify({
-
             "success": False,
-
             "error": "Unable to load conversations."
-
         }), 500
 
 
@@ -680,11 +599,8 @@ def get_conversation(conversation_id):
             if not conversation:
 
                 return jsonify({
-
                     "success": False,
-
                     "error": "Conversation not found."
-
                 }), 404
 
             messages = db.execute(
@@ -700,31 +616,20 @@ def get_conversation(conversation_id):
         session["conversation_id"] = conversation_id
 
         return jsonify({
-
             "success": True,
-
             "conversation": dict(conversation),
-
             "messages": [
-
                 dict(item) for item in messages
-
             ]
-
         })
 
     except Exception:
 
-        logging.exception(
-            "Loading conversation failed."
-        )
+        logging.exception("Loading conversation failed.")
 
         return jsonify({
-
             "success": False,
-
             "error": "Unable to load this conversation."
-
         }), 500
 
 
@@ -761,37 +666,25 @@ def delete_conversation(conversation_id):
             if result.rowcount == 0:
 
                 return jsonify({
-
                     "success": False,
-
                     "error": "Conversation not found."
-
                 }), 404
 
         if session.get("conversation_id") == conversation_id:
-
             session.pop("conversation_id", None)
 
         return jsonify({
-
             "success": True,
-
             "message": "Conversation deleted."
-
         })
 
     except Exception:
 
-        logging.exception(
-            "Deleting conversation failed."
-        )
+        logging.exception("Deleting conversation failed.")
 
         return jsonify({
-
             "success": False,
-
             "error": "Unable to delete conversation."
-
         }), 500
 
 
@@ -803,42 +696,30 @@ def delete_conversation(conversation_id):
 def health():
 
     return jsonify({
-
         "status": "running",
-
-        "chatbot_initialized": qa_chain is not None,
-
+        "chatbot_initialized": (
+            pinecone_index is not None and llm is not None
+        ),
         "initialization_error": initialization_error,
-
-        "assistant": "MediMind AI",
-
+        "assistant": "AEVIA",
         "model": GEMINI_MODEL,
-
         "index": INDEX_NAME,
-
-        "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
-
+        "embedding_model": "Xenova/all-MiniLM-L6-v2",
         "embedding_dimensions": 384,
-
-        "memory": "SQLite conversation buffer"
-
+        "embedding_location": "Browser",
+        "memory": "SQLite conversation history"
     })
 
 
 # ==========================================
-# RUN APPLICATION
+# RUN
 # ==========================================
 
 if __name__ == "__main__":
 
     app.run(
-
         debug=True,
-
         use_reloader=False,
-
         host="127.0.0.1",
-
         port=5000
-
     )

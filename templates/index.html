@@ -1,19 +1,23 @@
 
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
     <title>AEVIA — Health Intelligence</title>
 
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 </head>
 
 <body>
+
 <div class="app">
 
     <aside class="sidebar">
@@ -35,16 +39,22 @@
         </div>
 
         <div class="sidebar-bottom">
+
             <div class="profile">
+
                 <div class="profile-avatar">A</div>
+
                 <div>
                     <div class="profile-name">AEVIA</div>
                     <div class="profile-caption">Personal health assistant</div>
                 </div>
+
             </div>
+
         </div>
 
     </aside>
+
 
     <main class="main">
 
@@ -57,10 +67,11 @@
 
             <div class="status">
                 <span class="status-dot"></span>
-                <span id="connectionStatus">Online</span>
+                <span id="connectionStatus">Loading AI model...</span>
             </div>
 
         </header>
+
 
         <section class="workspace">
 
@@ -82,53 +93,76 @@
                     helpful explanations to support your health decisions.
                 </p>
 
+
                 <div class="suggestions">
 
                     <button class="suggestion" data-prompt="What is heart disease?" type="button">
+
                         <span class="suggestion-icon">01</span>
+
                         <span>
                             <strong>Understand conditions</strong>
                             <small>Learn about health conditions</small>
                         </span>
+
                         <span class="suggestion-arrow">↗</span>
+
                     </button>
 
+
                     <button class="suggestion" data-prompt="What are common causes of headaches?" type="button">
+
                         <span class="suggestion-icon">02</span>
+
                         <span>
                             <strong>Explore symptoms</strong>
                             <small>Understand common symptoms</small>
                         </span>
+
                         <span class="suggestion-arrow">↗</span>
+
                     </button>
 
+
                     <button class="suggestion" data-prompt="What are some simple ways to improve daily wellness?" type="button">
+
                         <span class="suggestion-icon">03</span>
+
                         <span>
                             <strong>Everyday wellness</strong>
                             <small>Build healthier daily habits</small>
                         </span>
+
                         <span class="suggestion-arrow">↗</span>
+
                     </button>
 
+
                     <button class="suggestion" data-prompt="Explain blood pressure in simple words." type="button">
+
                         <span class="suggestion-icon">04</span>
+
                         <span>
                             <strong>Medical knowledge</strong>
                             <small>Get clear medical explanations</small>
                         </span>
+
                         <span class="suggestion-arrow">↗</span>
+
                     </button>
 
                 </div>
 
             </div>
 
+
             <div class="chat-area" id="chatArea"></div>
+
 
             <div class="composer-section">
 
                 <div class="selected-file" id="selectedFile"></div>
+
 
                 <form class="composer" id="chatForm">
 
@@ -142,33 +176,46 @@
                             +
                         </button>
 
+
                         <div class="attach-menu" id="attachMenu">
 
                             <label class="attach-option" for="imageUpload">
+
                                 <span class="file-type image-type">IMG</span>
+
                                 <span>
                                     <strong>Upload image</strong>
                                     <small>JPG, PNG, WEBP</small>
                                 </span>
+
                             </label>
 
+
                             <label class="attach-option" for="pdfUpload">
+
                                 <span class="file-type pdf-type">PDF</span>
+
                                 <span>
                                     <strong>Upload PDF</strong>
                                     <small>PDF files</small>
                                 </span>
+
                             </label>
 
+
                             <label class="attach-option" for="docUpload">
+
                                 <span class="file-type doc-type">DOC</span>
+
                                 <span>
                                     <strong>Upload document</strong>
                                     <small>DOC, DOCX, TXT</small>
                                 </span>
+
                             </label>
 
                         </div>
+
 
                         <input type="file" id="imageUpload" accept="image/*" hidden>
                         <input type="file" id="pdfUpload" accept=".pdf" hidden>
@@ -176,25 +223,34 @@
 
                     </div>
 
+
                     <textarea
                         id="messageInput"
                         rows="1"
                         placeholder="Ask AEVIA anything..."
                         required></textarea>
 
+
                     <button
                         class="send-button"
                         id="sendButton"
                         type="submit"
-                        aria-label="Send message">
+                        aria-label="Send message"
+                        disabled>
+
                         <span>↗</span>
+
                     </button>
 
                 </form>
 
+
                 <div class="composer-footer">
+
                     <span>AEVIA can make mistakes. Verify important medical information.</span>
+
                     <span>Powered by AI</span>
+
                 </div>
 
             </div>
@@ -205,27 +261,133 @@
 
 </div>
 
-<script>
 
-/* ELEMENT REFERENCES */
+<script type="module">
+
+/* ==========================================
+   IMPORT BROWSER EMBEDDING MODEL
+========================================== */
+
+import { pipeline } from
+    "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2";
+
+
+/* ==========================================
+   ELEMENT REFERENCES
+========================================== */
 
 const form = document.getElementById("chatForm");
+
 const input = document.getElementById("messageInput");
+
 const chatArea = document.getElementById("chatArea");
+
 const welcome = document.getElementById("welcome");
+
 const sendButton = document.getElementById("sendButton");
 
 const attachButton = document.getElementById("attachButton");
+
 const attachMenu = document.getElementById("attachMenu");
 
 const conversationList = document.getElementById("conversationList");
+
 const connectionStatus = document.getElementById("connectionStatus");
 
+
+/* ==========================================
+   APPLICATION STATE
+========================================== */
+
 let conversationId = null;
+
 let isSending = false;
 
+let extractor = null;
 
-/* API RESPONSE */
+let modelReady = false;
+
+
+/* ==========================================
+   LOAD MINILM IN BROWSER
+========================================== */
+
+async function initializeEmbeddingModel() {
+
+    try {
+
+        connectionStatus.textContent = "Loading AI model...";
+
+        console.log("Loading browser MiniLM model...");
+
+        extractor = await pipeline(
+            "feature-extraction",
+            "Xenova/all-MiniLM-L6-v2"
+        );
+
+        modelReady = true;
+
+        sendButton.disabled = false;
+
+        connectionStatus.textContent = "Online";
+
+        console.log("MiniLM browser model loaded successfully.");
+
+    } catch (error) {
+
+        console.error("Embedding model error:", error);
+
+        modelReady = false;
+
+        connectionStatus.textContent = "Model unavailable";
+
+        alert(
+            "Unable to load the AI embedding model. Please check your internet connection and refresh the page."
+        );
+
+    }
+
+}
+
+
+/* ==========================================
+   GENERATE QUESTION EMBEDDING
+========================================== */
+
+async function generateEmbedding(question) {
+
+    if (!modelReady || !extractor) {
+
+        throw new Error("AI embedding model is not ready.");
+
+    }
+
+    const result = await extractor(
+        question,
+        {
+            pooling: "mean",
+            normalize: true
+        }
+    );
+
+    const vector = Array.from(result.data);
+
+    if (vector.length !== 384) {
+
+        throw new Error(
+            "Invalid embedding dimensions: " + vector.length
+        );
+
+    }
+
+    return vector;
+
+}
+
+
+/* ==========================================
+   API RESPONSE
+========================================== */
 
 async function getResponseData(response) {
 
@@ -234,55 +396,77 @@ async function getResponseData(response) {
     let data;
 
     try {
+
         data = rawText ? JSON.parse(rawText) : {};
+
     } catch {
+
         throw new Error("Invalid server response.");
+
     }
 
     if (!response.ok || data.success === false) {
+
         throw new Error(
             data.error || data.message || `Server error: ${response.status}`
         );
+
     }
 
     return data;
+
 }
 
 
-/* DISPLAY MESSAGE */
+/* ==========================================
+   DISPLAY MESSAGE
+========================================== */
 
 function addMessage(text, type) {
 
     const message = document.createElement("div");
+
     message.className = `message ${type}`;
 
     const label = document.createElement("div");
+
     label.className = "message-label";
+
     label.textContent = type === "user" ? "YOU" : "AEVIA";
 
     const content = document.createElement("div");
+
     content.className = "message-content";
+
     content.textContent = text;
 
     message.append(label, content);
+
     chatArea.appendChild(message);
 
     chatArea.scrollTop = chatArea.scrollHeight;
+
 }
 
 
-/* TYPING INDICATOR */
+/* ==========================================
+   TYPING INDICATOR
+========================================== */
 
 function showTyping() {
 
     const typing = document.createElement("div");
 
     typing.className = "typing";
+
     typing.id = "typingIndicator";
+
     typing.textContent = "AEVIA is thinking...";
 
     chatArea.appendChild(typing);
+
     chatArea.scrollTop = chatArea.scrollHeight;
+
 }
 
 
@@ -293,7 +477,9 @@ function removeTyping() {
 }
 
 
-/* SEND MESSAGE */
+/* ==========================================
+   SEND MESSAGE
+========================================== */
 
 async function sendMessage(text) {
 
@@ -301,14 +487,24 @@ async function sendMessage(text) {
 
     if (!text || isSending) return;
 
+    if (!modelReady) {
+
+        alert("AI model is still loading. Please wait.");
+
+        return;
+
+    }
+
     isSending = true;
 
     welcome.style.display = "none";
+
     chatArea.style.display = "flex";
 
     addMessage(text, "user");
 
     input.value = "";
+
     input.style.height = "auto";
 
     sendButton.disabled = true;
@@ -316,6 +512,21 @@ async function sendMessage(text) {
     showTyping();
 
     try {
+
+        /* Generate embedding inside browser */
+
+        console.log("Generating question embedding...");
+
+        const vector = await generateEmbedding(text);
+
+        console.log(
+            "Embedding generated:",
+            vector.length,
+            "dimensions"
+        );
+
+
+        /* Send question and vector to Flask */
 
         const response = await fetch("/chat", {
 
@@ -326,29 +537,43 @@ async function sendMessage(text) {
             },
 
             body: JSON.stringify({
+
                 question: text,
+
+                embedding: vector,
+
                 conversation_id: conversationId
+
             })
 
         });
 
+
         const data = await getResponseData(response);
 
+
         if (data.conversation_id) {
+
             conversationId = data.conversation_id;
+
         }
+
 
         const answer = data.answer || data.response;
 
         if (typeof answer !== "string" || !answer.trim()) {
+
             throw new Error("Empty response received.");
+
         }
+
 
         removeTyping();
 
         addMessage(answer, "assistant");
 
         await loadConversations();
+
 
     } catch (error) {
 
@@ -364,7 +589,9 @@ async function sendMessage(text) {
     } finally {
 
         isSending = false;
-        sendButton.disabled = false;
+
+        sendButton.disabled = !modelReady;
+
         input.focus();
 
     }
@@ -372,28 +599,37 @@ async function sendMessage(text) {
 }
 
 
-/* FORM SUBMISSION */
+/* ==========================================
+   FORM SUBMISSION
+========================================== */
 
 form.addEventListener("submit", event => {
 
     event.preventDefault();
+
     sendMessage(input.value);
 
 });
 
 
-/* SUGGESTIONS */
+/* ==========================================
+   SUGGESTIONS
+========================================== */
 
 document.querySelectorAll(".suggestion").forEach(button => {
 
     button.addEventListener("click", () => {
+
         sendMessage(button.dataset.prompt);
+
     });
 
 });
 
 
-/* NEW CONVERSATION */
+/* ==========================================
+   NEW CONVERSATION
+========================================== */
 
 async function createNewConversation() {
 
@@ -402,26 +638,33 @@ async function createNewConversation() {
     try {
 
         const response = await fetch("/api/new-chat", {
+
             method: "POST",
+
             headers: {
                 "Content-Type": "application/json"
             }
+
         });
 
         const data = await getResponseData(response);
 
         if (!data.conversation_id) {
+
             throw new Error("Conversation ID not received.");
+
         }
 
         conversationId = data.conversation_id;
 
         chatArea.innerHTML = "";
+
         chatArea.style.display = "none";
 
         welcome.style.display = "flex";
 
         input.value = "";
+
         input.style.height = "auto";
 
         await loadConversations();
@@ -431,11 +674,13 @@ async function createNewConversation() {
     } catch (error) {
 
         console.error("New chat error:", error);
+
         alert(error.message);
 
     }
 
 }
+
 
 document.getElementById("newChat").addEventListener(
     "click",
@@ -443,13 +688,16 @@ document.getElementById("newChat").addEventListener(
 );
 
 
-/* LOAD HISTORY */
+/* ==========================================
+   LOAD HISTORY
+========================================== */
 
 async function loadConversations() {
 
     try {
 
         const response = await fetch("/api/conversations");
+
         const data = await getResponseData(response);
 
         const conversations = Array.isArray(data)
@@ -461,13 +709,17 @@ async function loadConversations() {
         if (!conversations.length) {
 
             const empty = document.createElement("div");
+
             empty.className = "history-empty";
+
             empty.textContent = "No conversations yet";
 
             conversationList.appendChild(empty);
 
             return;
+
         }
+
 
         conversations.forEach(conversation => {
 
@@ -476,18 +728,27 @@ async function loadConversations() {
             if (!id) return;
 
             const item = document.createElement("div");
+
             item.className = "sidebar-item";
+
             item.dataset.conversationId = id;
 
             if (String(id) === String(conversationId)) {
+
                 item.classList.add("active");
+
             }
 
+
             const icon = document.createElement("span");
+
             icon.className = "side-icon";
+
             icon.textContent = "◷";
 
+
             const title = document.createElement("span");
+
             title.className = "history-title";
 
             title.textContent =
@@ -496,26 +757,38 @@ async function loadConversations() {
                 conversation.question ||
                 "Recent conversation";
 
+
             const deleteButton = document.createElement("button");
 
             deleteButton.type = "button";
+
             deleteButton.className = "history-delete";
+
             deleteButton.textContent = "Delete";
-            deleteButton.setAttribute("aria-label", "Delete conversation");
+
+            deleteButton.setAttribute(
+                "aria-label",
+                "Delete conversation"
+            );
+
 
             deleteButton.addEventListener("click", event => {
 
                 event.preventDefault();
+
                 event.stopPropagation();
 
                 deleteConversation(id);
 
             });
 
+
             item.append(icon, title, deleteButton);
 
             item.addEventListener("click", () => {
+
                 openConversation(id);
+
             });
 
             conversationList.appendChild(item);
@@ -531,7 +804,9 @@ async function loadConversations() {
 }
 
 
-/* DELETE CONVERSATION */
+/* ==========================================
+   DELETE CONVERSATION
+========================================== */
 
 async function deleteConversation(id) {
 
@@ -559,11 +834,13 @@ async function deleteConversation(id) {
             conversationId = null;
 
             chatArea.innerHTML = "";
+
             chatArea.style.display = "none";
 
             welcome.style.display = "flex";
 
             input.value = "";
+
             input.style.height = "auto";
 
         }
@@ -581,7 +858,9 @@ async function deleteConversation(id) {
 }
 
 
-/* OPEN CONVERSATION */
+/* ==========================================
+   OPEN CONVERSATION
+========================================== */
 
 async function openConversation(id) {
 
@@ -602,7 +881,9 @@ async function openConversation(id) {
             [];
 
         if (!Array.isArray(messages)) {
+
             throw new Error("Invalid conversation history.");
+
         }
 
         conversationId = id;
@@ -610,7 +891,9 @@ async function openConversation(id) {
         chatArea.innerHTML = "";
 
         welcome.style.display = "none";
+
         chatArea.style.display = "flex";
+
 
         messages.forEach(message => {
 
@@ -631,11 +914,13 @@ async function openConversation(id) {
 
         });
 
+
         await loadConversations();
 
     } catch (error) {
 
         console.error("Open conversation error:", error);
+
         alert(error.message);
 
     }
@@ -643,17 +928,23 @@ async function openConversation(id) {
 }
 
 
-/* TEXTAREA AUTO RESIZE */
+/* ==========================================
+   TEXTAREA AUTO RESIZE
+========================================== */
 
 input.addEventListener("input", function() {
 
     this.style.height = "auto";
-    this.style.height = Math.min(this.scrollHeight, 130) + "px";
+
+    this.style.height =
+        Math.min(this.scrollHeight, 130) + "px";
 
 });
 
 
-/* ENTER TO SEND */
+/* ==========================================
+   ENTER TO SEND
+========================================== */
 
 input.addEventListener("keydown", event => {
 
@@ -664,6 +955,7 @@ input.addEventListener("keydown", event => {
     ) {
 
         event.preventDefault();
+
         form.requestSubmit();
 
     }
@@ -671,11 +963,14 @@ input.addEventListener("keydown", event => {
 });
 
 
-/* ATTACHMENT MENU */
+/* ==========================================
+   ATTACHMENT MENU
+========================================== */
 
 attachButton.addEventListener("click", event => {
 
     event.stopPropagation();
+
     attachMenu.classList.toggle("show");
 
 });
@@ -684,49 +979,66 @@ attachButton.addEventListener("click", event => {
 document.addEventListener("click", event => {
 
     if (!event.target.closest(".attach-wrapper")) {
+
         attachMenu.classList.remove("show");
+
     }
 
 });
 
 
-/* FILE SELECTION */
+/* ==========================================
+   FILE SELECTION
+========================================== */
 
 ["imageUpload", "pdfUpload", "docUpload"].forEach(id => {
 
-    document.getElementById(id).addEventListener("change", function() {
+    document.getElementById(id).addEventListener(
+        "change",
+        function() {
 
-        if (!this.files.length) return;
+            if (!this.files.length) return;
 
-        alert(
-            "File uploads are not supported by the current backend yet."
-        );
+            alert(
+                "File uploads are not supported by the current backend yet."
+            );
 
-        this.value = "";
-        attachMenu.classList.remove("show");
+            this.value = "";
 
-    });
+            attachMenu.classList.remove("show");
+
+        }
+    );
 
 });
 
 
-/* BACKEND STATUS */
+/* ==========================================
+   BACKEND STATUS
+========================================== */
 
 async function checkBackend() {
 
     try {
 
         const response = await fetch("/health");
+
         const data = await getResponseData(response);
 
-        connectionStatus.textContent =
-            data.chatbot_initialized === false
-                ? "Initializing"
-                : "Online";
+        if (data.chatbot_initialized === false) {
+
+            connectionStatus.textContent = "Backend unavailable";
+
+        } else if (modelReady) {
+
+            connectionStatus.textContent = "Online";
+
+        }
 
     } catch (error) {
 
         connectionStatus.textContent = "Unavailable";
+
         console.error("Backend health error:", error);
 
     }
@@ -734,14 +1046,30 @@ async function checkBackend() {
 }
 
 
-/* INITIALIZE */
+/* ==========================================
+   INITIALIZE APPLICATION
+========================================== */
 
 async function initializeApp() {
 
-    await checkBackend();
-    await loadConversations();
+    await Promise.all([
+
+        initializeEmbeddingModel(),
+
+        checkBackend(),
+
+        loadConversations()
+
+    ]);
+
+    if (modelReady) {
+
+        await checkBackend();
+
+    }
 
 }
+
 
 initializeApp();
 
